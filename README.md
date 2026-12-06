@@ -1,6 +1,8 @@
 # airQualityMonitor
 
-Reads a Sensirion SEN66 (PM, temperature, humidity, VOC, NOx, CO2) from a Raspberry Pi over I2C.
+Reads a Sensirion SEN66 (PM, temperature, humidity, VOC, NOx, CO2) from a Raspberry Pi over I2C, logs the readings to CSV and serves a dashboard.
+
+![Dashboard](docs/dashboard.png)
 
 ## Wiring
 
