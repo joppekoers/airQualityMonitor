@@ -1,10 +1,10 @@
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { openPromisified } from 'i2c-bus';
+import { I2cDevice } from './i2c.ts';
 import { appendReading } from './readingLog.ts';
-import { Sen66 } from './sen66.ts';
-import { startServer } from './server.ts';
+import { SEN66_ADDRESS, Sen66 } from './sen66.ts';
+import { handleRequest } from './server.ts';
 
 const { values } = parseArgs({
   options: {
@@ -20,11 +20,14 @@ process.on('SIGINT', () => shutdown.abort());
 process.on('SIGTERM', () => shutdown.abort());
 
 await mkdir(values['data-dir'], { recursive: true });
-const server = startServer(values['data-dir'], Number(values.port));
-console.log(`HTTP server on port ${values.port}, logging to ${values['data-dir']}/`);
+const server = Bun.serve({
+  port: Number(values.port),
+  fetch: (request) => handleRequest(values['data-dir'], request),
+});
+console.log(`HTTP server on port ${server.port}, logging to ${values['data-dir']}/`);
 
-const bus = await openPromisified(Number(values.bus));
-const sensor = new Sen66(bus);
+const device = new I2cDevice(Number(values.bus), SEN66_ADDRESS);
+const sensor = new Sen66(device);
 await sensor.reset();
 console.log(`SEN66 serial: ${await sensor.serialNumber()}`);
 await sensor.startMeasurement();
@@ -41,7 +44,7 @@ try {
     await sleep(Number(values.interval) * 1000, undefined, { signal: shutdown.signal }).catch(() => undefined);
   }
 } finally {
-  server.close();
+  await server.stop();
   await sensor.stopMeasurement();
-  await bus.close();
+  device.close();
 }

@@ -3,17 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx main.ts",
-    "test": "tsx --test",
+    "start": "bun main.ts",
+    "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "i2c-bus": "^5.2.3",
-    "tsx": "^4.19.0"
-  },
   "devDependencies": {
-    "@types/i2c-bus": "^5.1.2",
-    "@types/node": "^22.0.0",
+    "@types/bun": "^1.3.0",
+    "@types/ejs": "^3.1.5",
     "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "ejs": "^7.0.2"
   }
 }

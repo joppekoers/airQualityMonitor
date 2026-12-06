@@ -5,7 +5,7 @@ After=network.target
 [Service]
 User=__USER__
 WorkingDirectory=__DIR__
-ExecStart=__DIR__/node_modules/.bin/tsx main.ts
+ExecStart=__BUN__ main.ts
 Restart=always
 RestartSec=5
 

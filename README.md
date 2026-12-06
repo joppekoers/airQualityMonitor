@@ -15,6 +15,10 @@ Connector on the sensor: 6-pin, 1.25 mm pitch (JST GH compatible, cable side `GH
 | 5         | GND  | -            | leave unconnected       |
 | 6         | VDD  | -            | leave unconnected       |
 
+The Raspberry Pi header pins used are 1, 3, 5 and 6: the first three pins of the left row and the third pin of the right row.
+
+![Raspberry Pi GPIO pinout](docs/rpi-gpio-pinout.png)
+
 - VDD is 3.3 V (3.15 to 3.6 V). Do not connect it to a 5V pin.
 - No external pull-up resistors are needed: the Pi has 1.8 kOhm pull-ups on GPIO2 and GPIO3.
 - Keep the cable at 50 cm or shorter.
@@ -32,11 +36,14 @@ A reversed pin order cannot damage the sensor: pins 1 and 6 are both VDD and pin
 
 ```sh
 sudo raspi-config nonint do_i2c 0
-sudo apt install -y i2c-tools nodejs npm build-essential
+sudo apt install -y i2c-tools unzip
+curl -fsSL https://bun.sh/install | bash
 i2cdetect -y 1
 ```
 
-`i2cdetect` must show `6b`. Needs Node 18 or newer (`node --version`).
+`i2cdetect` must show `6b`.
+
+Bun needs a 64-bit Raspberry Pi OS: `uname -m` must print `aarch64`. That works on a Pi 3, 4, 5 or Zero 2 W. Bun does not run on a 32-bit OS or on a Pi 1 or the original Pi Zero.
 
 ## Deploy
 
@@ -48,7 +55,7 @@ RPI_HOST=pi@raspberrypi.local ./sync.sh
 
 This copies the code to `~/airQualityMonitor` on the Pi and runs `install.sh` there, which:
 
-1. runs `npm install` (compiles the `i2c-bus` native module the first time),
+1. runs `bun install --production` (the only dependency is `ejs`, nothing is compiled),
 2. installs `airqualitymonitor.service` into systemd,
 3. enables it at boot and restarts it.
 
@@ -61,7 +68,7 @@ systemctl status airqualitymonitor
 journalctl -u airqualitymonitor -f
 ```
 
-To run it by hand instead: `sudo systemctl stop airqualitymonitor && npm start`. Options: `--interval 5` (seconds between readings), `--port 8080`, `--data-dir data`, `--bus 1` (I2C bus number). To change them for the service, edit `ExecStart` in `airqualitymonitor.service`.
+To run it by hand instead: `sudo systemctl stop airqualitymonitor && bun main.ts`. Options: `--interval 5` (seconds between readings), `--port 8080`, `--data-dir data`, `--bus 1` (I2C bus number). To change them for the service, edit `ExecStart` in `airqualitymonitor.service`.
 
 ## CSV log
 
@@ -72,13 +79,25 @@ timestamp,pm1,pm25,pm4,pm10,temperature,humidity,vocIndex,noxIndex,co2
 2026-12-06T16:13:42.497Z,1.2,2.5,3,3.1,21.37,45.1,100,1,612
 ```
 
+## Dashboard
+
+Open `http://<pi-address>:8080/` in a browser. It is a dark, server-rendered page (EJS template in `views/dashboard.ejs`) with:
+
+- the current value of each measurement with a status (good, moderate, poor, bad),
+- a graph per measurement for the last hour, 6 hours, 24 hours or 7 days, with hover and arrow-key readout,
+- an explanation of what each number means and which ranges are fine,
+- a table with the same data as the graphs.
+
+The page refreshes itself every minute. Graph values are averages over 240 intervals of the chosen range.
+
 ## HTTP API
 
 Port 8080, no authentication, so keep it on your home network. All endpoints read from the CSV files.
 
 | Endpoint | Returns |
 |----------|---------|
-| `/` | List of endpoints. |
+| `/` | The dashboard (HTML). Query: `hours=1`, `6`, `24` or `168`. |
+| `/api` | List of endpoints. |
 | `/current` | Latest reading as JSON. |
 | `/history` | Readings as a JSON array. Default: last 24 hours. |
 | `/history.csv` | Same as `/history`, as CSV. |
@@ -95,11 +114,15 @@ curl 'http://raspberrypi.local:8080/stats?from=2026-12-06T00:00:00Z&to=2026-12-0
 
 ## Code
 
+- `i2c.ts`: talks to `/dev/i2c-1` directly, using `bun:ffi` for the one `ioctl` call that selects the sensor address.
 - `sen66.ts`: the SEN66 I2C protocol (commands, CRC, value scaling), written from the datasheet.
 - `readingLog.ts`: appends readings to the daily CSV files and reads them back.
 - `server.ts`: the HTTP endpoints.
+- `measures.ts`: per measurement the unit, the status ranges and the explanation text shown on the dashboard.
+- `chart.ts`: averages readings into intervals and computes the graph geometry (scales, ticks, line paths).
+- `dashboard.ts` and `views/dashboard.ejs`: render the dashboard page.
 - `main.ts`: starts the server, then reads the sensor and logs in a loop.
-- `npm test` runs the tests, `npm run typecheck` the type check.
+- On the laptop: `bun install` once, then `bun test` runs the tests and `bun run typecheck` the type check.
 
 ## Reading the values
 
@@ -110,6 +133,8 @@ curl 'http://raspberrypi.local:8080/stats?from=2026-12-06T00:00:00Z&to=2026-12-0
 ## Docs
 
 - `docs/PS_DS_SEN6x.pdf`: datasheet (pinout in section 3, I2C commands in section 4)
+- `docs/rpi-gpio-pinout.png`: Raspberry Pi 40-pin header pinout, from the official Raspberry Pi documentation
+- `docs/sen6x-pinout.png`: SEN66 connector pin layout
 - `docs/PS_AN_SEN6x_Handling_Instructions_D1.pdf`
 - `docs/sensirion_mechanical_design_and_assembly_guidelines_SEN6x_EN.pdf`
 - `docs/PS_AN_SEN6x_Temperature_Compensation_and_Acceleration_Application_No.pdf`
