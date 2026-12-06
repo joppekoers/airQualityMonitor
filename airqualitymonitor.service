@@ -1,0 +1,13 @@
+[Unit]
+Description=Air quality monitor (SEN66 logger and HTTP server)
+After=network.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__DIR__/node_modules/.bin/tsx main.ts
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

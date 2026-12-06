@@ -9,7 +9,10 @@ cd "$(dirname "$0")"
 rsync -avz --delete \
   --exclude '.git/' \
   --exclude 'node_modules/' \
+  --exclude 'data/' \
   --exclude 'docs/' \
   ./ "$RPI_HOST:$RPI_DIR/"
 
-echo "Synced to $RPI_HOST:$RPI_DIR"
+ssh "$RPI_HOST" "$RPI_DIR/install.sh"
+
+echo "Deployed to $RPI_HOST:$RPI_DIR"
