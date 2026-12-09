@@ -38,7 +38,7 @@ export async function appendReading(dir: string, reading: Reading) {
   await appendFile(file, `${existsSync(file) ? '' : `${HEADER}\n`}${formatLine(reading)}\n`);
 }
 
-async function dayFiles(dir: string) {
+export async function dayFiles(dir: string) {
   return (await readdir(dir)).filter((name) => /^\d{4}-\d{2}-\d{2}\.csv$/.test(name)).sort();
 }
 

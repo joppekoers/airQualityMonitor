@@ -10,6 +10,7 @@ rsync -avz --delete \
   --exclude '.git/' \
   --exclude 'node_modules/' \
   --exclude 'data/' \
+  --exclude '.env' \
   --exclude 'docs/' \
   ./ "$RPI_HOST:$RPI_DIR/"
 

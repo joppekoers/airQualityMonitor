@@ -70,20 +70,30 @@ systemctl status airqualitymonitor
 journalctl -u airqualitymonitor -f
 ```
 
-To run it by hand instead: `sudo systemctl stop airqualitymonitor && bun main.ts`. Options: `--interval 5` (seconds between readings), `--port 8080`, `--data-dir data`, `--bus 1` (I2C bus number). To change them for the service, edit `ExecStart` in `airqualitymonitor.service`.
+To run it by hand instead: `sudo systemctl stop airqualitymonitor && bun src/main.ts`. Options: `--interval 10` (seconds between readings), `--port 8080`, `--data-dir data`, `--bus 1` (I2C bus number). To change them for the service, edit `ExecStart` in `airqualitymonitor.service`.
 
 ## CSV log
 
-One reading every 5 seconds is appended to `data/YYYY-MM-DD.csv` on the Pi, one file per UTC day (about 1.2 MB per day). Unknown values are empty cells. `sync.sh` never touches `data/`.
+One reading every 10 seconds is appended to `data/YYYY-MM-DD.csv` on the Pi, one file per UTC day (about 0.6 MB per day). Unknown values are empty cells. `sync.sh` never touches `data/`.
 
 ```
 timestamp,pm1,pm25,pm4,pm10,temperature,humidity,vocIndex,noxIndex,co2
 2026-12-06T16:13:42.497Z,1.2,2.5,3,3.1,21.37,45.1,100,1,612
 ```
 
+## Metric forwarding
+
+With `METRIC_TOKEN` set, every known value of every reading is also posted to the metric service (`https://metric.joppekoers.nl`, override with `METRIC_URL`), namespace `airQualityMonitor`, one path per CSV column (`pm25`, `co2`, ...). The token lives only on the Pi, in `~/airQualityMonitor/.env`, which Bun loads at start and `sync.sh` never touches:
+
+```
+METRIC_TOKEN=...
+```
+
+After every reading the service sends all readings newer than the timestamp in `data/metricForwardedUntil.txt`, 1000 readings per request. On the first run that file does not exist, so the whole CSV history is sent (the backfill). After an outage it continues where it stopped. Delete the file to send everything again; the metric service ignores readings it already has.
+
 ## Dashboard
 
-Open `http://<pi-address>:8080/` in a browser. It is a dark, server-rendered page (EJS template in `views/dashboard.ejs`) with:
+Open `http://<pi-address>:8080/` in a browser. It is a dark, server-rendered page (EJS template in `src/views/dashboard.ejs`) with:
 
 - the current value of each measurement with a status (good, moderate, poor, bad),
 - a graph per measurement for the last hour, 6 hours, 24 hours or 7 days, with hover and arrow-key readout,
@@ -116,10 +126,13 @@ curl 'http://raspberrypi.local:8080/stats?from=2026-12-06T00:00:00Z&to=2026-12-0
 
 ## Code
 
+All code is in `src/`:
+
 - `i2c.ts`: talks to `/dev/i2c-1` directly, using `bun:ffi` for the one `ioctl` call that selects the sensor address.
 - `sen66.ts`: the SEN66 I2C protocol (commands, CRC, value scaling), written from the datasheet.
 - `readingLog.ts`: appends readings to the daily CSV files and reads them back.
 - `server.ts`: the HTTP endpoints.
+- `metricForwarder.ts`: posts readings to the metric service and remembers how far it got.
 - `measures.ts`: per measurement the unit, the status ranges and the explanation text shown on the dashboard.
 - `chart.ts`: averages readings into intervals and computes the graph geometry (scales, ticks, line paths).
 - `dashboard.ts` and `views/dashboard.ejs`: render the dashboard page.
